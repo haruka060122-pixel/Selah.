@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Selah 雲端記事本</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      max-width: 500px;
+      margin: 40px auto;
+      padding: 20px;
+      line-height: 1.6;
+    }
+    button {
+      padding: 12px 18px;
+      font-size: 16px;
+      cursor: pointer;
+      border: none;
+      border-radius: 8px;
+      background-color: #4285F4;
+      color: white;
+    }
+    button.secondary {
+      background-color: #666;
+    }
+    textarea {
+      width: 100%;
+      height: 200px;
+      margin: 15px 0;
+      padding: 12px;
+      font-size: 16px;
+      box-sizing: border-box;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+    }
+    .status {
+      color: #2e7d32;
+      font-size: 14px;
+      margin-top: 8px;
+    }
+  </style>
+</head>
+<body>
+
+  <h2>Selah 跨裝置雲端記事本</h2>
+
+  <div id="login-section">
+    <p>請先登入以同步您的雲端資料：</p>
+    <button id="login-btn">使用 Google 帳號登入</button>
+  </div>
+
+  <div id="app-section" style="display: none;">
+    <p>嗨，<strong id="user-name"></strong>！<button id="logout-btn" class="secondary" style="margin-left: 10px; padding: 6px 12px; font-size: 14px;">登出</button></p>
+    
+    <textarea id="note-input" placeholder="在這裡輸入任何內容，換台裝置登入也能看到..."></textarea>
+    <button id="save-btn">儲存到雲端</button>
+    <div id="status-msg" class="status"></div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyDKQmz2QkKpVEi7hHqYXSplYWWKXOP8pEI",
+      authDomain: "selah-87836.firebaseapp.com",
+      projectId: "selah-87836",
+      storageBucket: "selah-87836.firebasestorage.app",
+      messagingSenderId: "512217975352",
+      appId: "1:512217975352:web:39003b1a356a19e254f4cd",
+      measurementId: "G-9ZHTJCD1YN"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+    const provider = new GoogleAuthProvider();
+
+    const loginSection = document.getElementById("login-section");
+    const appSection = document.getElementById("app-section");
+    const userNameEl = document.getElementById("user-name");
+    const noteInput = document.getElementById("note-input");
+    const statusMsg = document.getElementById("status-msg");
+
+    let currentUser = null;
+
+    onAuthStateChanged(auth, async (user) => {
+      if (user) {
+        currentUser = user;
+        loginSection.style.display = "none";
+        appSection.style.display = "block";
+        userNameEl.textContent = user.displayName;
+
+        statusMsg.textContent = "載入資料中...";
+        const docRef = doc(db, "notes", user.uid);
+        const docSnap = await getDoc(docRef);
+
+        if (docSnap.exists()) {
+          noteInput.value = docSnap.data().content || "";
+          statusMsg.textContent = "已載入最新雲端資料";
+        } else {
+          noteInput.value = "";
+          statusMsg.textContent = "歡迎！目前尚無儲存紀錄";
+        }
+      } else {
+        currentUser = null;
+        loginSection.style.display = "block";
+        appSection.style.display = "none";
+      }
+    });
+
+    document.getElementById("login-btn").addEventListener("click", async () => {
+      try {
+        await signInWithPopup(auth, provider);
+      } catch (error) {
+        alert("登入失敗：" + error.message);
+      }
+    });
+
+    document.getElementById("logout-btn").addEventListener("click", () => {
+      signOut(auth);
+    });
+
+    document.getElementById("save-btn").addEventListener("click", async () => {
+      if (!currentUser) return;
+      statusMsg.textContent = "儲存中...";
+      try {
+        await setDoc(doc(db, "notes", currentUser.uid), {
+          content: noteInput.value,
+          updatedAt: new Date().toISOString()
+        });
+        statusMsg.textContent = "✅ 儲存成功！（" + new Date().toLocaleTimeString() + "）";
+      } catch (error) {
+        statusMsg.textContent = "❌ 儲存失敗：" + error.message;
+      }
+    });
+  </script>
+</body>
+</html>
